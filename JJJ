@@ -1,0 +1,163 @@
+# claude-code-best-practice — AGENTS.md
+
+> Symlinked as CLAUDE.md. This file is the project memory for all AI coding agents.
+> Keep under 200 lines. For larger rule sets, split into `.claude/rules/` and import via `@path`.
+
+---
+
+## Project
+
+**Repo**: `shanraisshan/claude-code-best-practice`
+**Purpose**: Reference implementation of Claude Code best practices — commands, agents, skills, hooks, and orchestration workflows.
+**Stack**: Markdown-first. No build step. Validate by running `/weather-orchestrator` end-to-end.
+
+---
+
+## Architecture
+
+All workflows follow one pattern:
+
+```
+Research → Plan → Execute → Review → Ship
+```
+
+The canonical Claude Code primitives, in order of preference:
+
+| Primitive | Location | Use when |
+|-----------|----------|----------|
+| Command | `.claude/commands/<n>.md` | Repeatable inner-loop workflows |
+| Skill | `.claude/skills/<n>/SKILL.md` | Reusable domain knowledge, invoked via Skill tool |
+| Agent | `.claude/agents/<n>.md` | Isolated context with custom tools/model/memory |
+| Hook | `.claude/hooks/` | Side effects outside the agentic loop |
+| MCP | `.mcp.json` | External tool connections |
+
+**Orchestration pattern**: Command → Agent (+ preloaded skill) → Skill
+See `orchestration-workflow/orchestration-workflow.md` for the canonical example.
+
+---
+
+## Key Files
+
+```
+.claude/
+  commands/
+    weather-orchestrator.md     # Entry point: asks unit, calls agent, calls skill
+  agents/
+    weather-agent.md            # Subagent: preloads weather-fetcher, fetches Open-Meteo
+  skills/
+    weather-fetcher/SKILL.md    # Agent skill: injected as domain knowledge at startup
+    weather-svg-creator/SKILL.md # Independent skill: invoked via Skill tool by command
+orchestration-workflow/
+  orchestration-workflow.md     # Flow diagram + pattern explanation
+  weather.svg                   # Generated output
+  output.md                     # Generated run summary
+CLAUDE.md → AGENTS.md          # Symlink — do not break
+best-practice/                  # Reference docs per concept
+reports/                        # Deep-dive comparisons
+tips/                           # Boris / Thariq / Cat tip archives
+```
+
+---
+
+## Rules
+
+<important if="creating or editing commands">
+- Commands live in `.claude/commands/`. They inject into existing context — use for workflows, not isolated tasks.
+- Never use bash to invoke agents. Always use the `Task` tool.
+- Never use the `Task` tool for skills. Always use the `Skill` tool.
+- Sequential execution: complete each step before starting the next.
+- Pass all required inputs explicitly — context is not inherited across tool boundaries.
+</important>
+
+<important if="creating or editing agents">
+- Agents are autonomous actors in a fresh isolated context. Give them only what they need.
+- Declare preloaded skills in frontmatter via `skills:` — these inject as domain knowledge, not tool calls.
+- Set `model: haiku` unless reasoning depth requires Sonnet/Opus.
+- Agents must return a single, clean output to the caller — not intermediate steps.
+- Use `memory: project` for agents that need to persist state across invocations.
+</important>
+
+<important if="creating or editing skills">
+- Skills are folders, not files. Structure: `SKILL.md` + optional `references/`, `scripts/`, `examples/`.
+- The `description:` field is a trigger, not a summary. Write it as: "invoke when Claude should…"
+- Build a `## Gotchas` section in every skill — highest-signal content. Add failure points over time.
+- Don't state the obvious. Focus only on what pushes Claude out of default behavior.
+- Don't railroad Claude with step-by-step instructions. Give goals + constraints instead.
+- Embed `` !`command` `` to inject dynamic shell output at invocation time.
+- Use `context: fork` to run a skill in an isolated subagent when side effects must be contained.
+</important>
+
+<important if="creating or editing hooks">
+- Hooks run outside the agentic loop — use for formatting, permission routing, and feedback signals.
+- PostToolUse hooks: auto-format after edits; route permission requests to Opus for approval.
+- Stop hooks: nudge Claude to verify work or continue if the task isn't done.
+- Measure skill usage with PreToolUse hooks to detect undertriggering.
+</important>
+
+<important if="editing CLAUDE.md or AGENTS.md">
+- Target under 200 lines. Split large rule sets into `.claude/rules/<topic>.md` and import via `@.claude/rules/<topic>.md`.
+- Wrap every rule block in `<important if="...">` with a precise trigger condition.
+- Don't put "NEVER do X" here when a `settings.json` field makes the behavior deterministic.
+- Any agent should be able to run `claude` and `/weather-orchestrator` successfully from a cold start — if not, this file is missing something.
+</important>
+
+---
+
+## Two Skill Patterns
+
+| Pattern | How invoked | Context | Example |
+|---------|-------------|---------|---------|
+| Agent skill | `skills:` in agent frontmatter | Preloaded at agent startup | `weather-fetcher` inside `weather-agent` |
+| Independent skill | `Skill` tool at runtime | Command's context | `weather-svg-creator` called by command |
+
+Agent skills = static domain knowledge. Independent skills = dynamic tool calls.
+Never mix up which tool invokes which — it's a hard constraint in `/weather-orchestrator`.
+
+---
+
+## Workflow Shortcuts
+
+```bash
+# Run the canonical orchestration example
+claude
+/weather-orchestrator
+
+# Compact at 50% context to avoid the dumb zone
+/compact
+
+# Check context and cost
+/context
+/usage
+
+# Undo when Claude goes off-track
+# Esc Esc  or  /rewind
+
+# Use thinking mode + explanatory output for complex tasks
+/config → thinking: true, output style: explanatory
+```
+
+---
+
+## Tips (distilled)
+
+- Start with plan mode. Always. 🚫👶
+- Say "use subagents" to throw more compute at hard problems.
+- After a mediocre fix: "knowing everything you know now, scrap this and implement the elegant solution." 🚫👶
+- Commit at least once per hour, as soon as a task completes.
+- `ultrathink` keyword in prompts activates high-effort reasoning.
+- Prototype 20–30 versions instead of writing long specs — the cost of building is low.
+- Use cross-model (Codex) for plan and implementation review.
+
+---
+
+## References
+
+- `best-practice/claude-subagents.md` — subagent frontmatter, hooks, memory
+- `best-practice/claude-commands.md` — slash command patterns
+- `best-practice/claude-skills.md` — skill structure, progressive disclosure
+- `best-practice/claude-settings.md` — settings.json reference
+- `reports/claude-agent-command-skill.md` — when to use each primitive
+- `orchestration-workflow/orchestration-workflow.md` — canonical flow diagram
+
+---
+
